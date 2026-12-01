@@ -1,10 +1,10 @@
-# Codex Switch — Antigravity Plugin
+# CodexSubagent — Antigravity Plugin
 
 一个用于 Google Antigravity 的原生插件，提供**右侧边栏可视化控制面板**、**`/codex` 单次触发技能**与 **`PreInvocation` 自动注入 Hook**，让你随时切换是否由本地 `codex` CLI 子代理执行落地任务，并自由选择 Codex 模型、思考强度与沙箱模式。
 
 ## 功能特性
 
-- **可视化控制面板（MCP App）**：支持从 Antigravity 右侧边栏（`+` 号）或左侧导航栏打开「Codex 开关」面板：
+- **可视化控制面板（MCP App）**：支持从 Antigravity 右侧边栏（`+` 号）或左侧导航栏打开「CodexSubagent」面板：
   - 一键开启/关闭 Codex 子代理常驻模式（状态持久化保存在插件数据目录）
   - 选择预置或自定义 Codex 模型（自动读取本机 `~/.codex/config.toml` 默认值）
   - 切换思考强度（`low` / `medium` / `high` / `xhigh` / `ultra`）

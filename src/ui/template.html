@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Codex 开关</title>
+  <title>CodexSubagent</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -200,6 +200,31 @@
     #save-status[data-tone="success"] { color: var(--success); }
     #save-status[data-tone="error"] { color: var(--error); }
     #retry { flex: 0 0 auto; }
+    .tip-card {
+      padding: 10px 11px;
+      border: 1px dashed var(--line);
+      border-radius: calc(var(--radius) + 2px);
+      background: var(--inset);
+      color: var(--muted);
+      font-size: var(--font-text-xs-size, 11.5px);
+      line-height: 1.55;
+    }
+    .tip-title {
+      margin: 0 0 4px;
+      color: var(--text);
+      font-weight: var(--font-weight-semibold, 650);
+      font-size: var(--font-text-xs-size, 12px);
+    }
+    .tip-card p { margin: 0; }
+    .tip-card p + p { margin-top: 4px; }
+    .tip-card code {
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--text);
+      font: 11px/1.3 var(--mono);
+    }
     @media (forced-colors: active) {
       .switch::after { background: ButtonText; }
       .switch:has(input:checked), .segment:has(input:checked) { border-color: Highlight; }
@@ -211,7 +236,7 @@
   <main class="panel">
     <header class="header">
       <span class="terminal-icon" aria-hidden="true">&gt;_</span>
-      <h1>Codex 开关</h1>
+      <h1>CodexSubagent</h1>
     </header>
 
     <form id="configuration" aria-busy="true">
@@ -272,6 +297,12 @@
       <p id="save-status" role="status" aria-atomic="true" data-tone="progress">正在连接 Antigravity…</p>
       <button id="retry" type="button" hidden>重新读取</button>
     </footer>
+
+    <aside class="tip-card" aria-label="使用备注">
+      <p class="tip-title">使用备注</p>
+      <p>插件已在 <code>rules/AGENTS.md</code> 中内置主动询问规则：即使总开关关闭，当任务涉及跨多文件改动或较复杂的落地执行时，Antigravity 会先主动问你是否交由 Codex 子代理执行；也可随时用 <code>/codex</code> 单次触发。</p>
+      <p>推荐做法：如果你想按个人习惯微调触发门槛（例如某类任务默认询问），可以直接在自己的 <code>AGENTS.md</code> 中补充一条规则说明即可。</p>
+    </aside>
   </main>
   <!-- APP_SCRIPT -->
 </body>

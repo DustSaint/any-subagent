@@ -24,7 +24,7 @@ import {
 const panelFile = new URL('../dist/panel.html', import.meta.url);
 const panelResource = {
   uri: 'ui://codex-switch/panel.html',
-  name: 'Codex 开关面板',
+  name: 'CodexSubagent 面板',
   mimeType: 'text/html;profile=mcp-app',
   _meta: { ui: { prefersBorder: false } },
 };
@@ -41,8 +41,8 @@ const tools = [
       ui: { resourceUri: panelResource.uri },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: 'Codex 开关' },
-          { type: 'global', title: 'Codex 开关' },
+          { type: 'aux_pane', title: 'CodexSubagent' },
+          { type: 'global', title: 'CodexSubagent' },
         ],
       },
     },

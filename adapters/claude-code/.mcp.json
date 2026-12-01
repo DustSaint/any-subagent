@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "codex-subagent": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/../../src/server.mjs",
+        "--data-dir",
+        "${CODEX_SUBAGENT_DATA_DIR:-~/.config/codex-subagent}"
+      ]
+    }
+  }
+}

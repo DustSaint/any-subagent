@@ -1,61 +1,32 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const REASONING_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'ultra']);
-export const SANDBOX_MODES = Object.freeze(['workspace-write', 'read-only']);
+import { ENGINE_IDS, getEngineDefaults, StateValidationError, validateEngine, validateEngineConfig, validateSandbox } from './engines.mjs';
 
-const presetModels = ['gpt-6.2-sol', 'gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2-codex', 'o3'];
+export { getCodexDefaults, REASONING_EFFORTS, SANDBOX_MODES, StateValidationError } from './engines.mjs';
+
 const localDataDir = fileURLToPath(new URL('../.data', import.meta.url));
 
-export class StateValidationError extends TypeError {}
-
 export function resolveDataDir(override) {
-  return resolve(override || process.env.PLUGIN_DATA || localDataDir);
+  const dir = override || process.env.CODEX_SUBAGENT_DATA_DIR || process.env.PLUGIN_DATA || localDataDir;
+  if (dir === '~') return homedir();
+  return resolve(/^~[/\\]/.test(dir) ? join(homedir(), dir.slice(2)) : dir);
 }
 
-function normalizeModel(value) {
-  if (typeof value !== 'string' || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) return undefined;
-  return value.trim() || undefined;
-}
-
-function parseTomlString(value) {
-  // TOML also allows eight-digit Unicode escapes, including non-BMP characters.
-  const jsonString = value.replace(/\\(?:U([\da-fA-F]{8})|.)/g, (escaped, unicode) => {
-    if (unicode === undefined) return escaped;
-    return JSON.stringify(String.fromCodePoint(Number.parseInt(unicode, 16))).slice(1, -1);
-  });
-  return JSON.parse(jsonString);
-}
-
-export function getCodexDefaults() {
-  let config = '';
-  try {
-    config = readFileSync(join(homedir(), '.codex', 'config.toml'), 'utf8');
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+function validateObject(value, subject) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new StateValidationError(`${subject} must be an object.`);
   }
-
-  // Root values precede TOML table headers. Profile overrides must not become global defaults.
-  const root = config.replace(/^\uFEFF/, '').split(/^[ \t]*\[\[?[^\]\r\n]+\]\]?[ \t]*(?:#[^\r\n]*)?\r?$/m, 1)[0];
-  const entries = root.matchAll(/^[ \t]*(model|model_reasoning_effort)[ \t]*=[ \t]*("(?:[^"\\\r\n]|\\.)*")[ \t]*(?:#[^\r\n]*)?\r?$/gm);
-  const settings = Object.fromEntries(Array.from(entries, ([, key, value]) => [key, parseTomlString(value)]));
-  const model = normalizeModel(settings.model) ?? presetModels[0];
-  const detectedEffort = settings.model_reasoning_effort;
-  const reasoningEffort = REASONING_EFFORTS.includes(detectedEffort) ? detectedEffort : 'high';
-
-  return { model, reasoningEffort, presetModels: [...new Set([model, ...presetModels])] };
 }
 
-export function validateStatePatch(patch) {
-  if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
-    throw new StateValidationError('Codex settings must be an object.');
-  }
-
+export function validateStatePatch(patch, activeEngine = 'codex') {
+  validateObject(patch, 'Subagent settings');
+  const engine = Object.hasOwn(patch, 'engine') ? validateEngine(patch.engine) : activeEngine;
   const normalized = {};
+  const config = {};
   for (const [key, value] of Object.entries(patch)) {
     switch (key) {
       case 'enabled':
@@ -64,31 +35,21 @@ export function validateStatePatch(patch) {
         }
         normalized.enabled = value;
         break;
-      case 'model': {
-        const model = normalizeModel(value);
-        if (model === undefined) {
-          throw new StateValidationError('model must be a non-empty single-line model ID without control characters.');
-        }
-        normalized.model = model;
+      case 'engine':
+        normalized.engine = engine;
         break;
-      }
+      case 'model':
       case 'reasoningEffort':
-        if (!REASONING_EFFORTS.includes(value)) {
-          throw new StateValidationError(`reasoningEffort must be one of: ${REASONING_EFFORTS.join(', ')}.`);
-        }
-        normalized.reasoningEffort = value;
+        config[key] = value;
         break;
       case 'sandbox':
-        if (!SANDBOX_MODES.includes(value)) {
-          throw new StateValidationError(`sandbox must be one of: ${SANDBOX_MODES.join(', ')}.`);
-        }
-        normalized.sandbox = value;
+        normalized.sandbox = validateSandbox(value);
         break;
       default:
-        throw new StateValidationError(`Unknown Codex setting: ${key}.`);
+        throw new StateValidationError(`Unknown subagent setting: ${key}.`);
     }
   }
-  return normalized;
+  return { ...normalized, ...validateEngineConfig(engine, config) };
 }
 
 export async function loadState(dataDir) {
@@ -101,29 +62,31 @@ export async function loadState(dataDir) {
   }
 
   const stored = JSON.parse(raw.replace(/^\uFEFF/, ''));
-  if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) {
-    throw new StateValidationError('state.json must contain an object.');
-  }
-  const { updatedAt, ...fields } = stored;
-  const state = validateStatePatch(fields);
+  validateObject(stored, 'state.json');
+  const { updatedAt, engineConfigs: savedConfigs = {}, ...fields } = stored;
+  const { enabled = false, engine = 'codex', sandbox = 'workspace-write', ...legacyConfig } = validateStatePatch(fields);
+  validateObject(savedConfigs, 'engineConfigs');
+  const validatedConfigs = Object.fromEntries(Object.entries(savedConfigs).map(([id, config]) => [id, validateEngineConfig(id, config)]));
   if (updatedAt !== undefined && (typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt)))) {
     throw new StateValidationError('state.json contains an invalid updatedAt timestamp.');
   }
 
-  const defaults = state.model !== undefined && state.reasoningEffort !== undefined ? state : getCodexDefaults();
+  // Legacy snapshots only stored the active model and effort at the top level.
+  const engineConfigs = Object.fromEntries(ENGINE_IDS.map((id) => {
+    const config = { ...(id === engine ? legacyConfig : {}), ...validatedConfigs[id] };
+    const complete = config.model !== undefined && config.reasoningEffort !== undefined;
+    return [id, complete ? config : { ...getEngineDefaults(id), ...config }];
+  }));
   return {
-    enabled: state.enabled ?? false,
-    model: state.model ?? defaults.model,
-    reasoningEffort: state.reasoningEffort ?? defaults.reasoningEffort,
-    sandbox: state.sandbox ?? 'workspace-write',
+    enabled, engine, sandbox, engineConfigs, ...engineConfigs[engine],
     updatedAt: updatedAt === undefined ? new Date().toISOString() : new Date(updatedAt).toISOString(),
   };
 }
 
 export async function saveState(dataDir, patch) {
   const dir = resolveDataDir(dataDir);
-  const settings = validateStatePatch(patch);
-  if (Object.keys(settings).length === 0) return loadState(dir);
+  validateObject(patch, 'Subagent settings');
+  if (Object.keys(patch).length === 0) return loadState(dir);
 
   // Only writers need the locking dependency. Hook readers see the old or new complete file.
   const { default: lockfile } = await import('proper-lockfile');
@@ -141,7 +104,12 @@ export async function saveState(dataDir, patch) {
   let state;
   try {
     const current = await loadState(dir);
-    state = { ...current, ...settings, updatedAt: new Date().toISOString() };
+    // A concurrent update may have switched engines while this writer waited for the lock.
+    const { engine = current.engine, enabled = current.enabled, sandbox = current.sandbox, ...config } =
+      validateStatePatch(patch, current.engine);
+    const activeConfig = { ...current.engineConfigs[engine], ...config };
+    const engineConfigs = { ...current.engineConfigs, [engine]: activeConfig };
+    state = { enabled, engine, sandbox, engineConfigs, ...activeConfig, updatedAt: new Date().toISOString() };
     await writeFile(tempPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     if (lockError) throw lockError;
     await rename(tempPath, statePath);

@@ -1,18 +1,24 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 
-const efforts = ['low', 'medium', 'high', 'xhigh', 'ultra'] as const;
+const engines = ['codex', 'claude', 'dsh', 'gemini'] as const;
 const sandboxes = ['workspace-write', 'read-only'] as const;
 
 interface Settings {
   enabled: boolean;
+  engine: typeof engines[number];
   model: string;
-  reasoningEffort: typeof efforts[number];
+  reasoningEffort: string | null;
   sandbox: typeof sandboxes[number];
 }
 
 interface Mode extends Settings {
   updatedAt: string;
   presetModels: string[];
+  modelLabel: string;
+  efforts: string[];
+  supportsEffort: boolean;
+  supportsSandbox: boolean;
+  commandPreview: string;
 }
 
 type ToolResult = Awaited<ReturnType<App['callServerTool']>>;
@@ -24,10 +30,16 @@ const form = document.querySelector<HTMLFormElement>('#configuration')!;
 const controls = document.querySelector<HTMLFieldSetElement>('#settings')!;
 const switchInput = document.querySelector<HTMLInputElement>('#mode-toggle')!;
 const modeBadge = document.querySelector<HTMLElement>('#mode-badge')!;
+const engineInputs = document.querySelectorAll<HTMLInputElement>('input[name="engine"]');
 const presets = document.querySelector<HTMLSelectElement>('#preset-model')!;
+const modelLabel = document.querySelector<HTMLLabelElement>('#model-label')!;
+const customModelLabel = document.querySelector<HTMLLabelElement>('#custom-model-label')!;
 const modelInput = document.querySelector<HTMLInputElement>('#custom-model')!;
 const applyButton = document.querySelector<HTMLButtonElement>('#apply-model')!;
-const effortInputs = document.querySelectorAll<HTMLInputElement>('input[name="effort"]');
+const effortFields = document.querySelector<HTMLFieldSetElement>('#effort-fields')!;
+const effortOptions = document.querySelector<HTMLElement>('#effort-options')!;
+const sandboxOptions = document.querySelector<HTMLElement>('#sandbox-options')!;
+const sandboxNote = document.querySelector<HTMLElement>('#sandbox-note')!;
 const sandboxInputs = document.querySelectorAll<HTMLInputElement>('input[name="sandbox"]');
 const preview = document.querySelector<HTMLElement>('#command-preview')!;
 const status = document.querySelector<HTMLElement>('#save-status')!;
@@ -37,6 +49,14 @@ let savedMode: Mode | undefined;
 let busy = false;
 let connected = false;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+}
+
 function modeFrom(result: ToolResult): Mode {
   if (result.isError) {
     const detail = result.content.find((block) => block.type === 'text');
@@ -44,23 +64,38 @@ function modeFrom(result: ToolResult): Mode {
   }
 
   const data = result.structuredContent;
-  const reasoningEffort = efforts.find((effort) => effort === data?.reasoningEffort);
+  const engine = engines.find((choice) => choice === data?.engine);
   const sandbox = sandboxes.find((choice) => choice === data?.sandbox);
+  const metadata = engine && isRecord(data?.engines) ? data.engines[engine] : undefined;
   if (
-    !data || typeof data.enabled !== 'boolean' || typeof data.model !== 'string' ||
-    !reasoningEffort || !sandbox ||
-    typeof data.updatedAt !== 'string' || !Array.isArray(data.presetModels) ||
-    !data.presetModels.every((model) => typeof model === 'string')
+    !data || !engine || !sandbox || !isRecord(metadata) ||
+    typeof data.enabled !== 'boolean' || typeof data.model !== 'string' ||
+    typeof data.updatedAt !== 'string' || typeof data.commandPreview !== 'string' ||
+    !isStringList(data.presetModels) || !isStringList(metadata.efforts) ||
+    typeof metadata.modelLabel !== 'string' || typeof metadata.supportsEffort !== 'boolean' ||
+    typeof metadata.supportsSandbox !== 'boolean'
   ) {
     throw new Error('服务返回的配置格式不正确。');
   }
+
+  const reasoningEffort = metadata.efforts.find((effort) => effort === data.reasoningEffort) ?? null;
+  if (metadata.supportsEffort !== (reasoningEffort !== null)) {
+    throw new Error('服务返回的思考强度与当前引擎不匹配。');
+  }
+
   return {
     enabled: data.enabled,
+    engine,
     model: data.model,
     reasoningEffort,
     sandbox,
     updatedAt: data.updatedAt,
     presetModels: data.presetModels,
+    modelLabel: metadata.modelLabel,
+    efforts: metadata.efforts,
+    supportsEffort: metadata.supportsEffort,
+    supportsSandbox: metadata.supportsSandbox,
+    commandPreview: data.commandPreview,
   };
 }
 
@@ -86,30 +121,62 @@ function customValue(mode: Mode) {
   return mode.presetModels.includes(mode.model) ? '' : mode.model;
 }
 
+function effortSegment(effort: string) {
+  const label = document.createElement('label');
+  label.className = 'segment';
+  const radio = document.createElement('input');
+  radio.className = 'sr-only';
+  radio.type = 'radio';
+  radio.name = 'effort';
+  radio.value = effort;
+  label.append(radio, effort);
+  return label;
+}
+
 function render(mode: Mode) {
   switchInput.checked = mode.enabled;
   modeBadge.dataset.enabled = String(mode.enabled);
   modeBadge.textContent = mode.enabled ? '已开启' : '已关闭';
 
+  for (const input of engineInputs) input.checked = input.value === mode.engine;
+
+  modelLabel.textContent = mode.modelLabel;
+  const customLabel = mode.engine === 'dsh' ? '自定义 Profile' : '自定义模型';
+  const customHint = mode.engine === 'dsh' ? customLabel : `${customLabel} ID`;
+  customModelLabel.textContent = customHint;
+  modelInput.placeholder = customHint;
   const presetSelected = mode.presetModels.includes(mode.model);
-  const customOption = new Option('自定义模型', '', false, !presetSelected);
+  const customOption = new Option(customLabel, '', false, !presetSelected);
   customOption.disabled = true;
   presets.replaceChildren(customOption, ...mode.presetModels.map((model) => (
     new Option(model, model, false, mode.model === model)
   )));
 
-  for (const input of effortInputs) input.checked = input.value === mode.reasoningEffort;
-  for (const input of sandboxInputs) input.checked = input.value === mode.sandbox;
+  const effortInputs = effortOptions.querySelectorAll<HTMLInputElement>('input');
+  if (effortInputs.length !== mode.efforts.length || mode.efforts.some((effort, index) => effortInputs[index].value !== effort)) {
+    effortOptions.replaceChildren(...mode.efforts.map(effortSegment));
+  }
+  for (const input of effortOptions.querySelectorAll<HTMLInputElement>('input')) {
+    input.checked = input.value === mode.reasoningEffort;
+  }
+  effortFields.hidden = !mode.supportsEffort;
+  effortFields.disabled = !mode.supportsEffort;
+  sandboxOptions.hidden = !mode.supportsSandbox;
+  sandboxNote.hidden = mode.supportsSandbox;
+  sandboxNote.textContent = mode.sandbox === 'read-only'
+    ? 'DSH 的权限由 Profile 决定。当前全局沙箱为只读，插件会拦截 DSH 执行。可切换到其他引擎修改沙箱。'
+    : 'DSH 的权限由当前 Profile 决定。';
+  for (const input of sandboxInputs) {
+    input.disabled = !mode.supportsSandbox;
+    input.checked = input.value === mode.sandbox;
+  }
 
-  // The preview is a PowerShell command line. Show model metacharacters literally.
-  const modelArgument = mode.model.replace(/[`"“”$]/g, '`$&');
-  const modelFlag = mode.model.startsWith('-') ? '-m=' : '-m ';
-  preview.textContent = `codex exec ${modelFlag}"${modelArgument}" -c 'model_reasoning_effort="${mode.reasoningEffort}"' -s ${mode.sandbox}`;
+  preview.textContent = mode.commandPreview;
 }
 
 function acceptMode(mode: Mode, replaceDraft = false) {
   const hasDraft = savedMode && modelInput.value !== customValue(savedMode);
-  if (!hasDraft || replaceDraft) modelInput.value = customValue(mode);
+  if (!hasDraft || replaceDraft || mode.engine !== savedMode?.engine) modelInput.value = customValue(mode);
   savedMode = mode;
   render(mode);
   updateControls();
@@ -132,7 +199,7 @@ async function refresh() {
       applyHostContext(app.getHostContext());
     }
 
-    const result = await app.callServerTool({ name: 'get_codex_mode', arguments: {} }, { timeout: 10000 });
+    const result = await app.callServerTool({ name: 'get_subagent_mode', arguments: {} }, { timeout: 10000 });
     acceptMode(modeFrom(result));
     setStatus('', 'progress');
   } catch (error) {
@@ -149,11 +216,10 @@ async function save(patch: Partial<Settings>, replaceDraft = false) {
   const focused = document.activeElement;
   busy = true;
   updateControls();
-  render({ ...previous, ...patch });
   setStatus('正在保存…', 'progress');
 
   try {
-    const result = await app.callServerTool({ name: 'set_codex_mode', arguments: patch }, { timeout: 20000 });
+    const result = await app.callServerTool({ name: 'set_subagent_mode', arguments: patch }, { timeout: 20000 });
     acceptMode(modeFrom(result), replaceDraft);
     setStatus('已保存', 'success');
   } catch (error) {
@@ -197,13 +263,16 @@ app.onclose = () => {
 };
 
 switchInput.addEventListener('change', () => void save({ enabled: switchInput.checked }));
+for (const input of engineInputs) {
+  input.addEventListener('change', () => void save({ engine: input.value as Settings['engine'] }));
+}
 presets.addEventListener('change', () => void save({ model: presets.value }));
 modelInput.addEventListener('input', updateControls);
 retryButton.addEventListener('click', () => void refresh());
 
-for (const input of effortInputs) {
-  input.addEventListener('change', () => void save({ reasoningEffort: input.value as Settings['reasoningEffort'] }));
-}
+effortOptions.addEventListener('change', (event) => {
+  if (event.target instanceof HTMLInputElement) void save({ reasoningEffort: event.target.value });
+});
 for (const input of sandboxInputs) {
   input.addEventListener('change', () => void save({ sandbox: input.value as Settings['sandbox'] }));
 }

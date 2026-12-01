@@ -150,6 +150,7 @@
       border-radius: calc(var(--radius) + 2px);
       background: var(--inset);
     }
+    .engines { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .efforts { grid-template-columns: repeat(auto-fit, minmax(45px, 1fr)); }
     .sandboxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .segment {
@@ -243,8 +244,8 @@
       <fieldset id="settings" class="settings" disabled>
         <div class="mode-card">
           <div class="mode-main">
-            <div id="mode-label" class="mode-label">Codex 子代理模式</div>
-            <p id="mode-hint" class="hint">在新一轮对话中启用 Codex 委派</p>
+            <div id="mode-label" class="mode-label">子代理模式</div>
+            <p id="mode-hint" class="hint">为新一轮对话启用所选引擎</p>
           </div>
           <div class="mode-actions">
             <span id="mode-badge" class="status-badge" aria-hidden="true">读取中</span>
@@ -254,33 +255,38 @@
           </div>
         </div>
 
+        <fieldset>
+          <legend>子代理引擎</legend>
+          <div class="segments engines">
+            <label class="segment"><input class="sr-only" type="radio" name="engine" value="codex">Codex</label>
+            <label class="segment"><input class="sr-only" type="radio" name="engine" value="claude">Claude</label>
+            <label class="segment"><input class="sr-only" type="radio" name="engine" value="dsh">DSH</label>
+            <label class="segment"><input class="sr-only" type="radio" name="engine" value="gemini">Gemini</label>
+          </div>
+        </fieldset>
+
         <div class="model-fields">
-          <label for="preset-model" class="control-label">模型</label>
+          <label id="model-label" for="preset-model" class="control-label">模型</label>
           <select id="preset-model"><option value="">读取预设模型…</option></select>
           <div class="custom-field">
-            <label for="custom-model" class="sr-only">自定义模型 ID</label>
+            <label id="custom-model-label" for="custom-model" class="sr-only">自定义模型 ID</label>
             <input id="custom-model" type="text" placeholder="自定义模型 ID" spellcheck="false" autocomplete="off" autocapitalize="off">
             <button id="apply-model" class="apply" type="submit" disabled>应用</button>
           </div>
         </div>
 
-        <fieldset>
+        <fieldset id="effort-fields" hidden>
           <legend>思考强度</legend>
-          <div class="segments efforts">
-            <label class="segment"><input class="sr-only" type="radio" name="effort" value="low">low</label>
-            <label class="segment"><input class="sr-only" type="radio" name="effort" value="medium">medium</label>
-            <label class="segment"><input class="sr-only" type="radio" name="effort" value="high">high</label>
-            <label class="segment"><input class="sr-only" type="radio" name="effort" value="xhigh">xhigh</label>
-            <label class="segment"><input class="sr-only" type="radio" name="effort" value="ultra">ultra</label>
-          </div>
+          <div id="effort-options" class="segments efforts"></div>
         </fieldset>
 
-        <fieldset>
+        <fieldset id="sandbox-fields">
           <legend>沙箱</legend>
-          <div class="segments sandboxes">
+          <div id="sandbox-options" class="segments sandboxes">
             <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="workspace-write">工作区可写</label>
             <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="read-only">只读</label>
           </div>
+          <p id="sandbox-note" class="hint" hidden></p>
         </fieldset>
       </fieldset>
     </form>
@@ -300,8 +306,8 @@
 
     <aside class="tip-card" aria-label="使用备注">
       <p class="tip-title">使用备注</p>
-      <p>插件已在 <code>rules/AGENTS.md</code> 中内置主动询问规则：即使总开关关闭，当任务涉及跨多文件改动或较复杂的落地执行时，Antigravity 会先主动问你是否交由 Codex 子代理执行；也可随时用 <code>/codex</code> 单次触发。</p>
-      <p>推荐做法：如果你想按个人习惯微调触发门槛（例如某类任务默认询问），可以直接在自己的 <code>AGENTS.md</code> 中补充一条规则说明即可。</p>
+      <p><code>/subagent</code> 使用面板选中的引擎。<code>/codex</code>、<code>/claude</code>、<code>/dsh</code> 使用指定引擎的已保存配置。</p>
+      <p>内置 <code>rules/AGENTS.md</code> 提醒 Antigravity 在复杂实现或跨文件改动前主动询问是否委派，即使总开关已关闭。</p>
     </aside>
   </main>
   <!-- APP_SCRIPT -->

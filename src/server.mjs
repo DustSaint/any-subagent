@@ -12,13 +12,19 @@ import {
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import {
-  getCodexDefaults,
-  loadState,
-  REASONING_EFFORTS,
-  resolveDataDir,
+  ENGINE_IDS,
+  formatCommandPreview,
+  getEngines,
   SANDBOX_MODES,
-  saveState,
   StateValidationError,
+} from './engines.mjs';
+import { formatModeSummary, SUBAGENT_RUN_ENV } from './directive.mjs';
+import { runSubagent } from './runner.mjs';
+import {
+  loadState,
+  resolveDataDir,
+  saveState,
+  validateStatePatch,
 } from './state.mjs';
 
 const panelFile = new URL('../dist/panel.html', import.meta.url);
@@ -31,11 +37,31 @@ const panelResource = {
 const resourceNotFound = -32002;
 const emptyInput = { type: 'object', properties: {} };
 const appAndModel = { ui: { visibility: ['model', 'app'] } };
+const engineOptions = {
+  engine: { type: 'string', enum: ENGINE_IDS },
+  model: { type: 'string' },
+  reasoningEffort: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh', 'ultra', 'max'] },
+  sandbox: { type: 'string', enum: SANDBOX_MODES },
+};
+const getModeTool = {
+  description: 'Get the active subagent mode, the saved settings for each engine, and engine capabilities.',
+  inputSchema: emptyInput,
+  _meta: appAndModel,
+};
+const setModeTool = {
+  description: 'Update subagent mode. Engine changes restore that engine’s saved settings. Model and effort apply to the selected engine.',
+  inputSchema: {
+    type: 'object',
+    properties: { enabled: { type: 'boolean' }, ...engineOptions },
+    additionalProperties: false,
+  },
+  _meta: appAndModel,
+};
 
 const tools = [
   {
     name: 'open_panel',
-    description: 'Open the Codex subagent switch side-pane panel to toggle Codex execution, model, and reasoning effort.',
+    description: 'Open the CodexSubagent side-pane panel to toggle delegation and configure the active engine.',
     inputSchema: emptyInput,
     _meta: {
       ui: { resourceUri: panelResource.uri },
@@ -47,36 +73,77 @@ const tools = [
       },
     },
   },
+  { name: 'get_codex_mode', ...getModeTool, description: 'Legacy name for get_subagent_mode.' },
+  { name: 'set_codex_mode', ...setModeTool, description: 'Legacy name for set_subagent_mode.' },
+  { name: 'get_subagent_mode', ...getModeTool },
+  { name: 'set_subagent_mode', ...setModeTool },
   {
-    name: 'get_codex_mode',
-    description: 'Get the current Codex subagent switch state (enabled, model, reasoningEffort, sandbox).',
-    inputSchema: emptyInput,
-    _meta: appAndModel,
-  },
-  {
-    name: 'set_codex_mode',
-    description: 'Update the Codex subagent switch state (enabled, model, reasoningEffort, sandbox).',
+    name: 'run_subagent',
+    description: 'Run one concrete task using the selected or specified local engine. The workdir must be an absolute directory. Saved settings and the persistent switch are unaffected.',
     inputSchema: {
       type: 'object',
       properties: {
-        enabled: { type: 'boolean' },
-        model: { type: 'string' },
-        reasoningEffort: { type: 'string', enum: REASONING_EFFORTS },
-        sandbox: { type: 'string', enum: SANDBOX_MODES },
+        task: { type: 'string', minLength: 1 },
+        workdir: { type: 'string', minLength: 1 },
+        ...engineOptions,
+        timeoutSec: { type: 'number', minimum: 1, maximum: 1800 },
       },
+      required: ['task', 'workdir'],
       additionalProperties: false,
     },
-    _meta: appAndModel,
+    _meta: { ui: { visibility: ['model'] } },
   },
 ];
 
-function stateResult(state, presetModels) {
-  const { enabled, model, reasoningEffort, sandbox } = state;
-  const status = enabled ? '已开启' : '已关闭';
-  const summary = `Codex 子代理${status} · 模型：${model} · 思考强度：${reasoningEffort} · 沙箱：${sandbox}`;
+function stateResult(state) {
+  const engines = getEngines();
   return {
-    content: [{ type: 'text', text: summary }],
-    structuredContent: { ...state, presetModels },
+    content: [{ type: 'text', text: formatModeSummary(state) }],
+    structuredContent: {
+      ...state,
+      presetModels: engines[state.engine].presetModels,
+      engines,
+      commandPreview: formatCommandPreview(state),
+    },
+  };
+}
+
+async function runTool(dataDir, args, signal) {
+  if (process.env[SUBAGENT_RUN_ENV] === '1') {
+    throw new StateValidationError('A delegated subagent cannot call run_subagent again.');
+  }
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+    throw new StateValidationError('run_subagent arguments must be an object.');
+  }
+  const { task, workdir, timeoutSec, ...overrides } = args;
+  if ('enabled' in overrides) {
+    throw new StateValidationError('run_subagent does not accept enabled.');
+  }
+  if (timeoutSec !== undefined && (!Number.isFinite(timeoutSec) || timeoutSec < 1 || timeoutSec > 1800)) {
+    throw new StateValidationError('timeoutSec must be a number between 1 and 1800.');
+  }
+
+  const state = await loadState(dataDir);
+  const settings = validateStatePatch(overrides, state.engine);
+  const engine = settings.engine ?? state.engine;
+  const result = await runSubagent({
+    ...state.engineConfigs[engine],
+    sandbox: state.sandbox,
+    ...settings,
+    engine,
+    task,
+    workdir,
+    timeoutMs: timeoutSec === undefined ? undefined : timeoutSec * 1000,
+    signal,
+  });
+  const status = result.ok ? '执行完成' : `执行失败 · 退出码：${result.exitCode ?? '无'}`;
+  const output = [`${getEngines()[engine].label} 子代理${status}`];
+  if (result.stdout) output.push(result.stdout);
+  if (result.stderr) output.push(`stderr:\n${result.stderr}`);
+  return {
+    ...(result.ok ? {} : { isError: true }),
+    content: [{ type: 'text', text: output.join('\n\n') }],
+    structuredContent: result,
   };
 }
 
@@ -99,22 +166,24 @@ async function readPanel(uri) {
   }
 }
 
-async function callTool(dataDir, { name, arguments: args = {} }) {
+async function callTool(dataDir, { name, arguments: args = {} }, signal) {
   if (!tools.some((tool) => tool.name === name)) {
     throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`);
   }
 
+  const savesState = name === 'set_codex_mode' || name === 'set_subagent_mode';
   try {
-    const { presetModels } = getCodexDefaults();
-    const state = name === 'set_codex_mode' ? await saveState(dataDir, args) : await loadState(dataDir);
-    return stateResult(state, presetModels);
+    if (name === 'run_subagent') return await runTool(dataDir, args, signal);
+    const state = savesState ? await saveState(dataDir, args) : await loadState(dataDir);
+    return stateResult(state);
   } catch (error) {
     let text;
     if (error instanceof StateValidationError) {
       text = error.message;
     } else {
       console.error(`[codex-switch] ${name} failed:`, error);
-      text = name === 'set_codex_mode' ? '无法保存 Codex 开关设置。' : '无法读取 Codex 开关设置。';
+      text = name === 'run_subagent' ? '无法执行子代理任务。'
+        : savesState ? '无法保存子代理设置。' : '无法读取子代理设置。';
     }
     return { isError: true, content: [{ type: 'text', text }] };
   }
@@ -135,7 +204,7 @@ async function main() {
   server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: [panelResource] }));
   server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({ resourceTemplates: [] }));
   server.setRequestHandler(ReadResourceRequestSchema, ({ params }) => readPanel(params.uri));
-  server.setRequestHandler(CallToolRequestSchema, ({ params }) => callTool(dataDir, params));
+  server.setRequestHandler(CallToolRequestSchema, ({ params }, { signal }) => callTool(dataDir, params, signal));
 
   await server.connect(new StdioServerTransport());
 }

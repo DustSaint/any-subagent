@@ -1,0 +1,12 @@
+# Render with: node install.mjs --target dsh
+- insert:
+    - id: mcp-codex-subagent
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: codex-subagent
+        transport: stdio
+        command: node
+        args:
+          - "__CODEX_SUBAGENT_SERVER__"
+          - --data-dir
+          - "__CODEX_SUBAGENT_DATA_DIR__"

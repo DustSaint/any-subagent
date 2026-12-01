@@ -1,0 +1,13 @@
+{
+  "name": "codex-switch",
+  "displayName": "Codex 开关",
+  "description": "Side-pane control panel, /codex slash skill, and PreInvocation hook to toggle and run Codex subagent execution with configured model, reasoning effort, and sandbox.",
+  "version": "0.1.0",
+  "repository": "https://github.com/DustSaint/antigravity-codex-subagent",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Codex 子代理开关面板",
+    "开启 Codex 子代理模式（高思考强度）",
+    "关闭 Codex 子代理模式"
+  ]
+}

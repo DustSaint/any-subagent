@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Codex switch">
+  <rect x="12" y="31" width="104" height="66" rx="33" fill="#162033" stroke="#94a3b8" stroke-width="2"/>
+  <circle cx="82" cy="64" r="25" fill="#a7f3d0"/>
+  <path d="m72 55 8 9-8 9m13 0h8" fill="none" stroke="#102c28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="35" cy="64" r="4" fill="#a7f3d0"/>
+</svg>

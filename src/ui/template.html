@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex 开关</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: var(--color-background-primary, light-dark(#f8f9fc, #171a22));
+      --surface: var(--color-background-secondary, light-dark(#fff, #212531));
+      --inset: var(--color-background-tertiary, light-dark(#edf0f6, #191d26));
+      --text: var(--color-text-primary, light-dark(#202637, #e9edf7));
+      --muted: var(--color-text-secondary, light-dark(#565f75, #a7b0c4));
+      --line: var(--color-border-secondary, light-dark(#dce1eb, #383f50));
+      --accent-text: var(--color-text-info, light-dark(#294ca0, #afc0ff));
+      --accent-fill: var(--color-background-info, light-dark(#e8eeff, #293759));
+      --accent-border: var(--color-border-info, light-dark(#a9baed, #6076bd));
+      --focus: var(--color-ring-info, var(--accent-text));
+      --radius: var(--border-radius-md, 8px);
+      --success: var(--color-text-success, light-dark(#1b6b44, #8bdfb0));
+      --success-fill: var(--color-background-success, light-dark(#e5f6ec, #243b32));
+      --error: var(--color-text-danger, light-dark(#a32c3c, #ff9ca8));
+      --mono: var(--font-mono, ui-monospace, Consolas, monospace);
+      font: 400 var(--font-text-sm-size, 13px)/1.45 var(--font-sans, system-ui, "Microsoft YaHei UI", sans-serif);
+      background: var(--page);
+      color: var(--text);
+    }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    [hidden] { display: none !important; }
+    button, input, select { font: inherit; }
+    button, select, .switch, .segment { cursor: pointer; }
+    button:disabled, fieldset:disabled :is(select, .switch, .segment) { cursor: default; }
+    :is(button, input, select):focus-visible,
+    :is(.switch, .segment):has(input:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .panel {
+      display: grid;
+      gap: 14px;
+      max-width: 530px;
+      margin: 0 auto;
+      padding: 17px clamp(10px, 4vw, 20px) 12px;
+    }
+    .header, .mode-card, .mode-actions, .save-feedback, .preview-header {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    h1 {
+      margin: 0;
+      font-size: var(--font-heading-sm-size, 18px);
+      font-weight: var(--font-weight-semibold, 650);
+    }
+    .terminal-icon {
+      display: grid;
+      flex: 0 0 30px;
+      height: 27px;
+      place-items: center;
+      border: 1px solid var(--accent-border);
+      border-radius: 7px;
+      color: var(--accent-text);
+      background: var(--accent-fill);
+      font: 700 13px/1 var(--mono);
+    }
+    form, fieldset { min-width: 0; margin: 0; }
+    fieldset { padding: 0; border: 0; }
+    .settings { display: grid; gap: 13px; }
+    .settings:disabled { opacity: .68; }
+    .mode-card, .command-card {
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: calc(var(--radius) + 2px);
+    }
+    .mode-card { justify-content: space-between; flex-wrap: wrap; padding: 10px 11px; }
+    .mode-main { min-width: 0; flex: 1 1 126px; }
+    .mode-label, .control-label, legend { font-weight: var(--font-weight-semibold, 650); }
+    .hint {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: var(--font-text-xs-size, 11px);
+    }
+    .mode-actions { flex: 0 0 auto; }
+    .status-badge {
+      padding: 2px 7px;
+      border-radius: var(--border-radius-full, 999px);
+      color: var(--muted);
+      background: var(--inset);
+      font-size: var(--font-text-xs-size, 11px);
+      white-space: nowrap;
+    }
+    .status-badge[data-enabled="true"] { color: var(--success); background: var(--success-fill); }
+    .switch {
+      display: block;
+      position: relative;
+      width: 40px;
+      height: 23px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--inset);
+    }
+    .switch::after {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--muted);
+      content: "";
+    }
+    .switch:has(input:checked) { border-color: var(--accent-border); background: var(--accent-fill); }
+    .switch:has(input:checked)::after { transform: translateX(17px); background: var(--accent-text); }
+    .model-fields { display: grid; gap: 6px; }
+    select, input[type="text"], button {
+      min-height: 32px;
+      min-width: 0;
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+    }
+    select { width: 100%; }
+    input[type="text"] { width: 100%; }
+    input::placeholder { color: var(--muted); }
+    button:enabled:hover, select:enabled:hover, input[type="text"]:enabled:hover { border-color: var(--accent-border); }
+    button:disabled { color: var(--muted); opacity: .75; }
+    .custom-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+    .apply:enabled { border-color: var(--accent-border); background: var(--accent-fill); color: var(--accent-text); }
+    legend { margin-bottom: 6px; padding: 0; }
+    .segments {
+      display: grid;
+      gap: 4px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: calc(var(--radius) + 2px);
+      background: var(--inset);
+    }
+    .efforts { grid-template-columns: repeat(auto-fit, minmax(45px, 1fr)); }
+    .sandboxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .segment {
+      position: relative;
+      display: flex;
+      min-height: 29px;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 3px;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      color: var(--muted);
+      text-align: center;
+    }
+    .efforts .segment { font-size: var(--font-text-xs-size, 11px); }
+    .segment:hover { color: var(--text); }
+    .segment:has(input:checked) {
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+      background: var(--accent-fill);
+      font-weight: var(--font-weight-semibold, 650);
+    }
+    .command-card { padding: 8px; }
+    .preview-header { justify-content: space-between; flex-wrap: wrap; padding: 1px 3px 6px; }
+    .preview-title { font-weight: var(--font-weight-semibold, 650); }
+    .shell { color: var(--muted); font: var(--font-text-xs-size, 11px)/1.35 var(--mono); }
+    pre {
+      min-height: 40px;
+      margin: 0;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--inset);
+      color: var(--text);
+      font: var(--font-text-xs-size, 11px)/1.55 var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    pre code { font: inherit; }
+    .save-feedback { align-items: baseline; justify-content: space-between; min-height: 17px; }
+    #save-status {
+      min-width: 0;
+      margin: 0;
+      color: var(--muted);
+      font-size: var(--font-text-xs-size, 11px);
+      overflow-wrap: anywhere;
+    }
+    #save-status[data-tone="success"] { color: var(--success); }
+    #save-status[data-tone="error"] { color: var(--error); }
+    #retry { flex: 0 0 auto; }
+    @media (forced-colors: active) {
+      .switch::after { background: ButtonText; }
+      .switch:has(input:checked), .segment:has(input:checked) { border-color: Highlight; }
+      .switch:has(input:checked)::after { background: Highlight; }
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <header class="header">
+      <span class="terminal-icon" aria-hidden="true">&gt;_</span>
+      <h1>Codex 开关</h1>
+    </header>
+
+    <form id="configuration" aria-busy="true">
+      <fieldset id="settings" class="settings" disabled>
+        <div class="mode-card">
+          <div class="mode-main">
+            <div id="mode-label" class="mode-label">Codex 子代理模式</div>
+            <p id="mode-hint" class="hint">在新一轮对话中启用 Codex 委派</p>
+          </div>
+          <div class="mode-actions">
+            <span id="mode-badge" class="status-badge" aria-hidden="true">读取中</span>
+            <label class="switch">
+              <input id="mode-toggle" class="sr-only" type="checkbox" role="switch" aria-labelledby="mode-label" aria-describedby="mode-hint">
+            </label>
+          </div>
+        </div>
+
+        <div class="model-fields">
+          <label for="preset-model" class="control-label">模型</label>
+          <select id="preset-model"><option value="">读取预设模型…</option></select>
+          <div class="custom-field">
+            <label for="custom-model" class="sr-only">自定义模型 ID</label>
+            <input id="custom-model" type="text" placeholder="自定义模型 ID" spellcheck="false" autocomplete="off" autocapitalize="off">
+            <button id="apply-model" class="apply" type="submit" disabled>应用</button>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend>思考强度</legend>
+          <div class="segments efforts">
+            <label class="segment"><input class="sr-only" type="radio" name="effort" value="low">low</label>
+            <label class="segment"><input class="sr-only" type="radio" name="effort" value="medium">medium</label>
+            <label class="segment"><input class="sr-only" type="radio" name="effort" value="high">high</label>
+            <label class="segment"><input class="sr-only" type="radio" name="effort" value="xhigh">xhigh</label>
+            <label class="segment"><input class="sr-only" type="radio" name="effort" value="ultra">ultra</label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>沙箱</legend>
+          <div class="segments sandboxes">
+            <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="workspace-write">工作区可写</label>
+            <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="read-only">只读</label>
+          </div>
+        </fieldset>
+      </fieldset>
+    </form>
+
+    <section class="command-card" aria-labelledby="preview-title">
+      <div class="preview-header">
+        <span id="preview-title" class="preview-title">命令预览</span>
+        <span class="shell">PowerShell</span>
+      </div>
+      <pre><code id="command-preview">等待配置…</code></pre>
+    </section>
+
+    <footer class="save-feedback">
+      <p id="save-status" role="status" aria-atomic="true" data-tone="progress">正在连接 Antigravity…</p>
+      <button id="retry" type="button" hidden>重新读取</button>
+    </footer>
+  </main>
+  <!-- APP_SCRIPT -->
+</body>
+</html>

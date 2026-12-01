@@ -21,8 +21,10 @@ import {
 import { formatModeSummary, SUBAGENT_RUN_ENV } from './directive.mjs';
 import { runSubagent } from './runner.mjs';
 import {
+  LOCALES,
   loadState,
   resolveDataDir,
+  resolveLocale,
   saveState,
   validateStatePatch,
 } from './state.mjs';
@@ -30,7 +32,7 @@ import {
 const panelFile = new URL('../dist/panel.html', import.meta.url);
 const panelResource = {
   uri: 'ui://codex-switch/panel.html',
-  name: 'CodexSubagent 面板',
+  name: 'AnySubagent Panel',
   mimeType: 'text/html;profile=mcp-app',
   _meta: { ui: { prefersBorder: false } },
 };
@@ -52,7 +54,7 @@ const setModeTool = {
   description: 'Update subagent mode. Engine changes restore that engine’s saved settings. Model and effort apply to the selected engine.',
   inputSchema: {
     type: 'object',
-    properties: { enabled: { type: 'boolean' }, ...engineOptions },
+    properties: { enabled: { type: 'boolean' }, locale: { type: 'string', enum: LOCALES }, ...engineOptions },
     additionalProperties: false,
   },
   _meta: appAndModel,
@@ -61,14 +63,14 @@ const setModeTool = {
 const tools = [
   {
     name: 'open_panel',
-    description: 'Open the CodexSubagent side-pane panel to toggle delegation and configure the active engine.',
+    description: 'Open the AnySubagent side pane to toggle delegation and configure the active engine.',
     inputSchema: emptyInput,
     _meta: {
       ui: { resourceUri: panelResource.uri },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: 'CodexSubagent' },
-          { type: 'global', title: 'CodexSubagent' },
+          { type: 'aux_pane', title: 'AnySubagent' },
+          { type: 'global', title: 'AnySubagent' },
         ],
       },
     },
@@ -95,6 +97,23 @@ const tools = [
   },
 ];
 
+const toolCopy = {
+  'zh-CN': {
+    completed: (engine) => `${engine} 子代理执行完成`,
+    failed: (engine, exitCode) => `${engine} 子代理执行失败 · 退出码：${exitCode ?? '无'}`,
+    runError: '无法执行子代理任务。',
+    saveError: '无法保存子代理设置。',
+    readError: '无法读取子代理设置。',
+  },
+  en: {
+    completed: (engine) => `${engine} subagent run completed`,
+    failed: (engine, exitCode) => `${engine} subagent run failed · Exit code: ${exitCode ?? 'unavailable'}`,
+    runError: 'Could not run the subagent task.',
+    saveError: 'Could not save subagent settings.',
+    readError: 'Could not read subagent settings.',
+  },
+};
+
 function stateResult(state) {
   const engines = getEngines();
   return {
@@ -116,8 +135,10 @@ async function runTool(dataDir, args, signal) {
     throw new StateValidationError('run_subagent arguments must be an object.');
   }
   const { task, workdir, timeoutSec, ...overrides } = args;
-  if ('enabled' in overrides) {
-    throw new StateValidationError('run_subagent does not accept enabled.');
+  for (const key of ['enabled', 'locale']) {
+    if (Object.hasOwn(overrides, key)) {
+      throw new StateValidationError(`run_subagent does not accept ${key}.`);
+    }
   }
   if (timeoutSec !== undefined && (!Number.isFinite(timeoutSec) || timeoutSec < 1 || timeoutSec > 1800)) {
     throw new StateValidationError('timeoutSec must be a number between 1 and 1800.');
@@ -136,8 +157,9 @@ async function runTool(dataDir, args, signal) {
     timeoutMs: timeoutSec === undefined ? undefined : timeoutSec * 1000,
     signal,
   });
-  const status = result.ok ? '执行完成' : `执行失败 · 退出码：${result.exitCode ?? '无'}`;
-  const output = [`${getEngines()[engine].label} 子代理${status}`];
+  const copy = toolCopy[resolveLocale(state.locale)];
+  const label = getEngines()[engine].label;
+  const output = [result.ok ? copy.completed(label) : copy.failed(label, result.exitCode)];
   if (result.stdout) output.push(result.stdout);
   if (result.stderr) output.push(`stderr:\n${result.stderr}`);
   return {
@@ -172,8 +194,9 @@ async function callTool(dataDir, { name, arguments: args = {} }, signal) {
   }
 
   const savesState = name === 'set_codex_mode' || name === 'set_subagent_mode';
+  const runsTask = name === 'run_subagent';
   try {
-    if (name === 'run_subagent') return await runTool(dataDir, args, signal);
+    if (runsTask) return await runTool(dataDir, args, signal);
     const state = savesState ? await saveState(dataDir, args) : await loadState(dataDir);
     return stateResult(state);
   } catch (error) {
@@ -182,8 +205,10 @@ async function callTool(dataDir, { name, arguments: args = {} }, signal) {
       text = error.message;
     } else {
       console.error(`[codex-switch] ${name} failed:`, error);
-      text = name === 'run_subagent' ? '无法执行子代理任务。'
-        : savesState ? '无法保存子代理设置。' : '无法读取子代理设置。';
+      // If the state could not be read, use the system language to report the original failure.
+      const state = savesState || runsTask ? await loadState(dataDir).catch(() => undefined) : undefined;
+      const copy = toolCopy[resolveLocale(state?.locale)];
+      text = runsTask ? copy.runError : savesState ? copy.saveError : copy.readError;
     }
     return { isError: true, content: [{ type: 'text', text }] };
   }

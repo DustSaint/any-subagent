@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CodexSubagent</title>
+  <title>AnySubagent</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -54,11 +54,13 @@
       margin: 0 auto;
       padding: 17px clamp(10px, 4vw, 20px) 12px;
     }
-    .header, .mode-card, .mode-actions, .save-feedback, .preview-header {
+    .header, .header-brand, .mode-card, .mode-actions, .save-feedback, .preview-header {
       display: flex;
       align-items: center;
       gap: 9px;
     }
+    .header { justify-content: space-between; }
+    .header-brand { min-width: 0; }
     h1 {
       margin: 0;
       font-size: var(--font-heading-sm-size, 18px);
@@ -74,6 +76,33 @@
       color: var(--accent-text);
       background: var(--accent-fill);
       font: 700 13px/1 var(--mono);
+    }
+    .lang-switch {
+      display: inline-grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--inset);
+      flex: 0 0 auto;
+    }
+    .lang-btn {
+      min-height: 22px;
+      padding: 2px 7px;
+      border: 1px solid transparent;
+      border-radius: calc(var(--radius) - 2px);
+      background: transparent;
+      color: var(--muted);
+      font-size: var(--font-text-xs-size, 11px);
+      line-height: 1.2;
+    }
+    .lang-btn:hover { color: var(--text); }
+    .lang-btn[aria-pressed="true"] {
+      border-color: var(--accent-border);
+      background: var(--accent-fill);
+      color: var(--accent-text);
+      font-weight: var(--font-weight-semibold, 650);
     }
     form, fieldset { min-width: 0; margin: 0; }
     fieldset { padding: 0; border: 0; }
@@ -125,7 +154,7 @@
     .switch:has(input:checked) { border-color: var(--accent-border); background: var(--accent-fill); }
     .switch:has(input:checked)::after { transform: translateX(17px); background: var(--accent-text); }
     .model-fields { display: grid; gap: 6px; }
-    select, input[type="text"], button {
+    select, input[type="text"], button:not(.lang-btn) {
       min-height: 32px;
       min-width: 0;
       padding: 5px 8px;
@@ -137,7 +166,7 @@
     select { width: 100%; }
     input[type="text"] { width: 100%; }
     input::placeholder { color: var(--muted); }
-    button:enabled:hover, select:enabled:hover, input[type="text"]:enabled:hover { border-color: var(--accent-border); }
+    button:not(.lang-btn):enabled:hover, select:enabled:hover, input[type="text"]:enabled:hover { border-color: var(--accent-border); }
     button:disabled { color: var(--muted); opacity: .75; }
     .custom-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
     .apply:enabled { border-color: var(--accent-border); background: var(--accent-fill); color: var(--accent-text); }
@@ -236,16 +265,22 @@
 <body>
   <main class="panel">
     <header class="header">
-      <span class="terminal-icon" aria-hidden="true">&gt;_</span>
-      <h1>CodexSubagent</h1>
+      <div class="header-brand">
+        <span class="terminal-icon" aria-hidden="true">&gt;_</span>
+        <h1>AnySubagent</h1>
+      </div>
+      <div id="lang-switch" class="lang-switch" role="group" aria-label="切换界面语言">
+        <button class="lang-btn" type="button" data-locale="zh-CN" aria-pressed="true">中</button>
+        <button class="lang-btn" type="button" data-locale="en" aria-pressed="false">EN</button>
+      </div>
     </header>
 
     <form id="configuration" aria-busy="true">
       <fieldset id="settings" class="settings" disabled>
         <div class="mode-card">
           <div class="mode-main">
-            <div id="mode-label" class="mode-label">子代理模式</div>
-            <p id="mode-hint" class="hint">为新一轮对话启用所选引擎</p>
+            <div id="mode-label" class="mode-label">子代理常驻模式</div>
+            <p id="mode-hint" class="hint">在新一轮对话中自动启用所选引擎</p>
           </div>
           <div class="mode-actions">
             <span id="mode-badge" class="status-badge" aria-hidden="true">读取中</span>
@@ -256,7 +291,7 @@
         </div>
 
         <fieldset>
-          <legend>子代理引擎</legend>
+          <legend id="engine-legend">子代理引擎</legend>
           <div class="segments engines">
             <label class="segment"><input class="sr-only" type="radio" name="engine" value="codex">Codex</label>
             <label class="segment"><input class="sr-only" type="radio" name="engine" value="claude">Claude</label>
@@ -276,15 +311,15 @@
         </div>
 
         <fieldset id="effort-fields" hidden>
-          <legend>思考强度</legend>
+          <legend id="effort-legend">思考强度</legend>
           <div id="effort-options" class="segments efforts"></div>
         </fieldset>
 
         <fieldset id="sandbox-fields">
-          <legend>沙箱</legend>
+          <legend id="sandbox-legend">沙箱</legend>
           <div id="sandbox-options" class="segments sandboxes">
-            <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="workspace-write">工作区可写</label>
-            <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="read-only">只读</label>
+            <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="workspace-write"><span id="sandbox-write-label">工作区可写</span></label>
+            <label class="segment"><input class="sr-only" type="radio" name="sandbox" value="read-only"><span id="sandbox-readonly-label">只读</span></label>
           </div>
           <p id="sandbox-note" class="hint" hidden></p>
         </fieldset>
@@ -304,10 +339,10 @@
       <button id="retry" type="button" hidden>重新读取</button>
     </footer>
 
-    <aside class="tip-card" aria-label="使用备注">
-      <p class="tip-title">使用备注</p>
-      <p><code>/subagent</code> 使用面板选中的引擎。<code>/codex</code>、<code>/claude</code>、<code>/dsh</code> 使用指定引擎的已保存配置。</p>
-      <p>内置 <code>rules/AGENTS.md</code> 提醒 Antigravity 在复杂实现或跨文件改动前主动询问是否委派，即使总开关已关闭。</p>
+    <aside id="tip-card" class="tip-card" aria-label="使用备注">
+      <p id="tip-title" class="tip-title">使用备注</p>
+      <p id="tip-line-1"></p>
+      <p id="tip-line-2"></p>
     </aside>
   </main>
   <!-- APP_SCRIPT -->

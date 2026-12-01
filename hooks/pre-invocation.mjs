@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { formatModeBadge, formatOrchestrationDirective, SUBAGENT_RUN_ENV } from '../src/directive.mjs';
-import { loadState } from '../src/state.mjs';
+import { loadState, resolveLocale } from '../src/state.mjs';
 
 async function preInvocation() {
   if (process.env[SUBAGENT_RUN_ENV] === '1') return {};
@@ -17,7 +17,7 @@ async function preInvocation() {
       systemMessage: {
         systemMessage: formatOrchestrationDirective(state),
         metadata: {
-          user_markdown: formatModeBadge(state),
+          user_markdown: formatModeBadge(state, resolveLocale(state.locale)),
         },
       },
     }],

@@ -8,9 +8,9 @@ const root = dirname(fileURLToPath(import.meta.url));
 const userHome = homedir();
 const windows = process.platform === 'win32';
 const targets = ['antigravity', 'claude', 'codex', 'dsh'];
-const skills = ['subagent', 'codex', 'claude', 'dsh'];
+const skills = ['anysubagent', 'codex-subagent', 'claude-subagent', 'dsh-subagent', 'gemini-subagent'];
 const serverFile = join(root, 'src', 'server.mjs');
-const usage = `Usage: node install.mjs --target ${targets.join('|')}|all [--dry-run] [--data-dir <path>]`;
+const usage = `AnySubagent · https://github.com/DustSaint/any-subagent\nUsage: node install.mjs --target ${targets.join('|')}|all [--dry-run] [--data-dir <path>]`;
 
 function absolutePath(value) {
   if (value === '~') return userHome;
@@ -147,8 +147,9 @@ try {
     const dataDir = absolutePath(values['data-dir'] || process.env.CODEX_SUBAGENT_DATA_DIR || '~/.config/codex-subagent');
     const dryRun = values['dry-run'];
     const registered = new Set();
-    console.log(`CodexSubagent${dryRun ? ' (dry run)' : ''}`);
+    console.log(`AnySubagent${dryRun ? ' (dry run)' : ''}`);
     console.log(`Shared data directory: ${dataDir}`);
+    console.log(`One-shot skills: ${skills.map((skill) => `/${skill}`).join(', ')}`);
     if (selectedTargets.some((target) => target === 'claude' || target === 'antigravity')) {
       const assignment = `CODEX_SUBAGENT_DATA_DIR=${shellPath(dataDir)}`;
       console.log(windows ? `$env:${assignment}` : `export ${assignment}`);
@@ -159,6 +160,6 @@ try {
     }
   }
 } catch (error) {
-  console.error(`CodexSubagent: ${error.message}`);
+  console.error(`AnySubagent: ${error.message}`);
   process.exitCode = 1;
 }

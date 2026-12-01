@@ -1,13 +1,13 @@
 {
   "name": "codex-switch",
-  "displayName": "CodexSubagent",
-  "description": "Side-pane panel, slash skills, and PreInvocation hook for delegating to Codex, Claude, DSH, or Gemini.",
+  "displayName": "AnySubagent",
+  "description": "AnySubagent delegates tasks to Codex, Claude, DeepSeek Harness, or Gemini through a bilingual panel, one-shot slash commands, or persistent mode.",
   "version": "0.1.0",
-  "repository": "https://github.com/DustSaint/antigravity-codex-subagent",
+  "repository": "https://github.com/DustSaint/any-subagent",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "打开 Codex 子代理开关面板",
-    "开启 Codex 子代理模式（高思考强度）",
-    "关闭 Codex 子代理模式"
+    "打开 AnySubagent 面板",
+    "开启 AnySubagent 常驻模式并选择 Codex 的高思考强度",
+    "用 /anysubagent 运行一次当前任务"
   ]
 }

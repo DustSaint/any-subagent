@@ -1,7 +1,7 @@
 {
   "name": "codex-subagent",
-  "description": "Run delegated tasks through Codex, Claude, DeepSeek Harness, or Gemini with shared CodexSubagent settings.",
+  "description": "Delegate tasks through Codex, Claude, DeepSeek Harness, or Gemini with shared AnySubagent settings.",
   "version": "0.1.0",
   "author": { "name": "DustSaint" },
-  "repository": "https://github.com/DustSaint/antigravity-codex-subagent"
+  "repository": "https://github.com/DustSaint/any-subagent"
 }

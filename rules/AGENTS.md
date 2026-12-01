@@ -1,6 +1,6 @@
-# CodexSubagent
+# AnySubagent
 
 - **Configure:** Handle plugin settings in the main agent. Call `open_panel` to open the Antigravity panel, `get_subagent_mode` to read settings, or `set_subagent_mode` with just the requested updates. `get_codex_mode` and `set_codex_mode` remain aliases.
 - **Automatic delegation:** Read `get_subagent_mode` before the first delegation each turn. If enabled, call `run_subagent` with a concrete task, its file scope and acceptance checks, and the absolute workspace path. Use the live selection (Codex, Claude, DSH, or Gemini). Review the result before reporting completion. If reading live settings fails, report the error and stop delegation.
-- **One-shot delegation:** `/subagent` uses the active engine. `/codex`, `/claude`, and `/dsh` select their named engines and use their saved settings. An explicit engine request can also select Gemini. One-shot runs work with persistent mode off.
+- **One-shot delegation:** `/anysubagent` uses the active engine. `/codex-subagent`, `/claude-subagent`, `/dsh-subagent`, and `/gemini-subagent` select their named engines and use their saved settings. All five run with persistent mode off and leave the saved selection and switch unchanged.
 - **Offer delegation:** When persistent mode is off and the user has given no preference, ask once before substantial implementation such as a multi-file feature, new module, or a multi-step edit/build/test loop. If the user agrees, run one task without changing the persistent switch. For Q&A, read-only research, and small edits, proceed with the request.

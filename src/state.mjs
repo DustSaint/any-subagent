@@ -8,7 +8,15 @@ import { ENGINE_IDS, getEngineDefaults, StateValidationError, validateEngine, va
 
 export { getCodexDefaults, REASONING_EFFORTS, SANDBOX_MODES, StateValidationError } from './engines.mjs';
 
+export const LOCALES = Object.freeze(['auto', 'zh-CN', 'en']);
+
 const localDataDir = fileURLToPath(new URL('../.data', import.meta.url));
+
+export function resolveLocale(locale, hostLocale) {
+  if (locale === 'zh-CN' || locale === 'en') return locale;
+  const detectedLocale = hostLocale || new Intl.DateTimeFormat().resolvedOptions().locale;
+  return detectedLocale.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+}
 
 export function resolveDataDir(override) {
   const dir = override || process.env.CODEX_SUBAGENT_DATA_DIR || process.env.PLUGIN_DATA || localDataDir;
@@ -45,6 +53,12 @@ export function validateStatePatch(patch, activeEngine = 'codex') {
       case 'sandbox':
         normalized.sandbox = validateSandbox(value);
         break;
+      case 'locale':
+        if (!LOCALES.includes(value)) {
+          throw new StateValidationError(`locale must be one of: ${LOCALES.join(', ')}.`);
+        }
+        normalized.locale = value;
+        break;
       default:
         throw new StateValidationError(`Unknown subagent setting: ${key}.`);
     }
@@ -64,7 +78,8 @@ export async function loadState(dataDir) {
   const stored = JSON.parse(raw.replace(/^\uFEFF/, ''));
   validateObject(stored, 'state.json');
   const { updatedAt, engineConfigs: savedConfigs = {}, ...fields } = stored;
-  const { enabled = false, engine = 'codex', sandbox = 'workspace-write', ...legacyConfig } = validateStatePatch(fields);
+  const { enabled = false, engine = 'codex', sandbox = 'workspace-write', locale = 'auto', ...legacyConfig } =
+    validateStatePatch(fields);
   validateObject(savedConfigs, 'engineConfigs');
   const validatedConfigs = Object.fromEntries(Object.entries(savedConfigs).map(([id, config]) => [id, validateEngineConfig(id, config)]));
   if (updatedAt !== undefined && (typeof updatedAt !== 'string' || !Number.isFinite(Date.parse(updatedAt)))) {
@@ -78,7 +93,7 @@ export async function loadState(dataDir) {
     return [id, complete ? config : { ...getEngineDefaults(id), ...config }];
   }));
   return {
-    enabled, engine, sandbox, engineConfigs, ...engineConfigs[engine],
+    enabled, engine, sandbox, locale, engineConfigs, ...engineConfigs[engine],
     updatedAt: updatedAt === undefined ? new Date().toISOString() : new Date(updatedAt).toISOString(),
   };
 }
@@ -105,11 +120,12 @@ export async function saveState(dataDir, patch) {
   try {
     const current = await loadState(dir);
     // A concurrent update may have switched engines while this writer waited for the lock.
-    const { engine = current.engine, enabled = current.enabled, sandbox = current.sandbox, ...config } =
-      validateStatePatch(patch, current.engine);
+    const {
+      engine = current.engine, enabled = current.enabled, sandbox = current.sandbox, locale = current.locale, ...config
+    } = validateStatePatch(patch, current.engine);
     const activeConfig = { ...current.engineConfigs[engine], ...config };
     const engineConfigs = { ...current.engineConfigs, [engine]: activeConfig };
-    state = { enabled, engine, sandbox, engineConfigs, ...activeConfig, updatedAt: new Date().toISOString() };
+    state = { enabled, engine, sandbox, locale, engineConfigs, ...activeConfig, updatedAt: new Date().toISOString() };
     await writeFile(tempPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
     if (lockError) throw lockError;
     await rename(tempPath, statePath);

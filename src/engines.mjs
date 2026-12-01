@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
-export const REASONING_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'ultra']);
+export const REASONING_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 export const SANDBOX_MODES = Object.freeze(['workspace-write', 'read-only']);
 
-const codexPresets = ['gpt-6.2-sol', 'gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2-codex', 'o3'];
+const codexFallbackPresets = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2-codex', 'o3'];
 const registry = {
   codex: { label: 'Codex', modelLabel: '模型', efforts: REASONING_EFFORTS, supportsSandbox: true },
   claude: {
@@ -41,6 +41,28 @@ function parseTomlString(value) {
   return JSON.parse(jsonString);
 }
 
+function getCodexCachedModels() {
+  let raw = '';
+  try {
+    raw = readFileSync(join(homedir(), '.codex', 'models_cache.json'), 'utf8');
+  } catch (error) {
+    if (['ENOENT', 'EACCES', 'EPERM'].includes(error.code)) return [];
+    throw error;
+  }
+
+  try {
+    const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
+    if (!Array.isArray(parsed?.models)) return [];
+    return parsed.models
+      .filter((entry) => entry && typeof entry === 'object' && entry.visibility !== 'hide')
+      .sort((a, b) => (Number.isFinite(a.priority) ? a.priority : 999) - (Number.isFinite(b.priority) ? b.priority : 999))
+      .map((entry) => normalizeModel(entry.slug))
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export function getCodexDefaults() {
   let config = '';
   try {
@@ -61,10 +83,12 @@ export function getCodexDefaults() {
       // An invalid TOML string is not a usable CLI model or effort default.
     }
   }
-  const model = normalizeModel(settings.model) ?? codexPresets[0];
+  const cachedModels = getCodexCachedModels();
+  const basePresets = cachedModels.length > 0 ? cachedModels : codexFallbackPresets;
+  const model = normalizeModel(settings.model) ?? basePresets[0];
   const detectedEffort = settings.model_reasoning_effort;
   const reasoningEffort = REASONING_EFFORTS.includes(detectedEffort) ? detectedEffort : 'high';
-  return { model, reasoningEffort, presetModels: [...new Set([model, ...codexPresets])] };
+  return { model, reasoningEffort, presetModels: [...new Set([model, ...basePresets])] };
 }
 
 export function validateEngine(engine) {

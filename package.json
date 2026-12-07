@@ -7,7 +7,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "node src/build-ui.mjs"
+    "build": "node src/build-ui.mjs",
+    "pack:skill": "node scripts/pack-skill.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "1.7.5",
